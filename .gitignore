@@ -1,0 +1,10 @@
+# 缓存与生成文件
+data/
+__pycache__/
+*.pyc
+backtest_result.png
+positions.json
+
+# 虚拟环境
+.venv/
+venv/
