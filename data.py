@@ -5,11 +5,29 @@
 之后每天运行只会增量拉取缺失的交易日，速度很快。
 """
 import os
+import socket
 import time
 
 import pandas as pd
 
-from config import DATA_DIR, ETF_POOL, START_DATE
+from config import DATA_DIR, DATA_SOURCE, ETF_POOL, START_DATE
+
+# ---------- 网络环境处理 ----------
+# Windows 系统代理（如 Clash 的 127.0.0.1:7890）会被 requests 自动读取，
+# 导致行情请求先经过本地代理；代理连不上或规则不对时就会报 ProxyError
+# （"Unable to connect to proxy" / 502 Bad Gateway）。
+# 国内行情接口应该直连，这里统一绕过系统代理：
+os.environ.setdefault("NO_PROXY", "*")
+os.environ.setdefault("no_proxy", "*")
+try:
+    import requests as _requests
+    # 彻底关闭代理解析（requests 在 Windows 上还会读注册表里的系统代理）
+    _requests.utils.getproxies = lambda: {}
+except ImportError:
+    pass
+
+# 兜底超时：东财接口偶发黑名单/重置时，避免请求无限挂起
+socket.setdefaulttimeout(20)
 
 try:
     import akshare as ak
@@ -24,8 +42,8 @@ def _csv_path(code: str) -> str:
     return os.path.join(DATA_DIR, f"{code}.csv")
 
 
-def _fetch_etf(code: str, start: str, end: str) -> pd.DataFrame:
-    """调用 akshare 拉取单只 ETF 的日线（前复权）。"""
+def _fetch_etf_em(code: str, start: str, end: str) -> pd.DataFrame:
+    """调用 akshare 拉取单只 ETF 的日线（前复权，东方财富）。"""
     df = ak.fund_etf_hist_em(
         symbol=code,
         period="daily",
@@ -45,6 +63,46 @@ def _fetch_etf(code: str, start: str, end: str) -> pd.DataFrame:
     df = df[["date", "open", "close", "high", "low", "volume", "amount"]].copy()
     df["date"] = pd.to_datetime(df["date"])
     return df.sort_values("date").reset_index(drop=True)
+
+
+def _sina_symbol(code) -> str:
+    """510300 -> sh510300；159915 -> sz159915。"""
+    code = str(code).zfill(6)  # 防御：代码可能被读成 int / 丢前导0
+    return ("sh" if code.startswith(("5", "6")) else "sz") + code
+
+
+def _fetch_etf_sina(code: str, start: str, end: str) -> pd.DataFrame:
+    """备用数据源：新浪财经 ETF 日线（返回全量历史后按日期截取）。"""
+    df = ak.fund_etf_hist_sina(symbol=_sina_symbol(code))
+    if df is None or df.empty:
+        raise RuntimeError(f"{code} 新浪没有返回数据")
+
+    # 新浪直接返回英文列名（date/open/high/low/close/volume/amount）
+    keep = [c for c in ["date", "open", "close", "high", "low", "volume", "amount"]
+            if c in df.columns]
+    df = df[keep].copy()
+    df["date"] = pd.to_datetime(df["date"])
+    lo, hi = pd.Timestamp(start), pd.Timestamp(end)
+    df = df[(df["date"] >= lo) & (df["date"] <= hi)]
+    return df.sort_values("date").reset_index(drop=True)
+
+
+def _fetch_etf(code: str, start: str, end: str) -> pd.DataFrame:
+    """拉取单只 ETF 的日线。
+
+    DATA_SOURCE="auto" 时先试东财，失败自动降级到新浪；
+    东财接口对本机网络不通（被代理拦截 / 被 WAF 重置）时，新浪可以正常使用。
+    """
+    if DATA_SOURCE in ("auto", "eastmoney"):
+        try:
+            return _fetch_etf_em(code, start, end)
+        except Exception as e:
+            if DATA_SOURCE == "eastmoney":
+                raise
+            print(f"    [降级] {code} 东财接口失败（{type(e).__name__}），改用新浪...")
+    if DATA_SOURCE in ("auto", "sina"):
+        return _fetch_etf_sina(code, start, end)
+    raise RuntimeError(f"未知的数据源: {DATA_SOURCE!r}")
 
 
 def get_daily(code: str, force: bool = False) -> pd.DataFrame:

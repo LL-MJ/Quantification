@@ -79,7 +79,7 @@ def backtest(data: dict, params: dict):
                     shares = int((budget - cost) / price)
                     if shares > 0:
                         holdings[code] = shares
-                        cash -= shares * price + trade_cost(shares * price)
+                        cash -= shares * price + trade_cost(shares * price, params)
                         trades.append((d, "买入", code))
 
         # 每日净值 = 现金 + 持仓市值

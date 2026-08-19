@@ -30,9 +30,11 @@ ETF 池同时包含"进攻"和"防守"资产，这是策略能穿越牛熊的关
 ```
 config.py        # 所有参数 + 候选 ETF 池 + 默认参数
 data.py          # 用 akshare 下载行情，本地缓存
+nav_data.py      # ETF 单位净值历史（折价率策略用），本地缓存
 strategy.py      # 动量计算 + 目标持仓选择（参数化）
 main.py          # 每日扫描主程序（给出调仓建议）
 backtest.py      # 历史回测引擎（参数化）+ run_backtest 入口
+backtest_discount.py  # 策略二：ETF 折价率轮动 · 独立回测脚本
 db.py            # SQLite 存储：回测/订单/持仓/策略预设
 server.py        # 本地 Web 服务（仪表盘 API）
 static/index.html# 仪表盘页面（策略编辑 + 回测 + 图表）
@@ -135,6 +137,42 @@ Windows 任务计划程序（Win+R 输入 `taskschd.msc`）：
 | `ETF_POOL` | 7 只 | 可增删，但务必保留防守资产 |
 
 **强烈建议**：先用 `backtest.py` 验证参数改动，改完跑一遍对比，再考虑实盘。
+
+## 策略二：ETF 折价率轮动（独立回测）
+
+从聚宽文章移植的另一个策略（https://www.joinquant.com/post/17194、https://www.joinquant.com/post/3549），
+与动量轮动无关，独立脚本运行：
+
+- 每天在全市场 ETF 中，选**前一交易日成交额 500万~2000万**的小盘/冷门 ETF
+- 用"今日开盘价 ÷ 前一日单位净值 − 1"算折价率，只保留折价（<0）的
+- 买入折价最大（最便宜）的 1 只，其余全部卖出；没有折价就空仓持币
+- 每天轮动，开盘价成交；费用：佣金万2.5、最低5元，固定滑点 0.001 元/份
+
+```bash
+python backtest_discount.py                      # 全市场回测（首次下载约20~30分钟，之后走缓存）
+python backtest_discount.py --max-etfs 50        # 快速验证：只测50只（优先当前成交额在区间内的）
+python backtest_discount.py --start 20220101     # 自定义区间
+python backtest_discount.py --refresh            # 强制重新下载
+```
+
+数据说明：日线走新浪（东财 K 线接口在本机网络不通，见下），单位净值走东财天天基金接口，
+缓存在 `data/` 目录（价格 `{code}.csv`、净值 `nav_{code}.csv`、ETF 快照 `etf_universe.csv`）。
+输出：`discount_backtest_nav.csv`（逐日净值）、`discount_backtest.png`（净值+回撤图）、
+`discount_backtest_report.json`（统计指标）。
+
+> 注意：原文章的年化收益（64%、77%）是在聚宽平台用全市场股票数据 + 平台撮合规则得到的，
+> 本地回测只复刻了"ETF 折价率轮动"这一段逻辑，且按真实费用/滑点/开盘价成交，结果会明显不同，
+> 请以本地回测为准。
+
+## 关于东财接口与系统代理（重要）
+
+本机开启了系统代理（Clash 等，通常监听 127.0.0.1:7890），requests 会自动读取并转发所有请求，
+导致东财 K 线接口（`push2his.eastmoney.com`）报 `ProxyError` 或 502；即使绕过代理，该接口在本机网络
+也会被重置。因此：
+
+- `data.py` 启动时自动绕过系统代理直连，默认 `DATA_SOURCE="auto"`（东财优先，失败自动降级新浪）
+- 折价率回测脚本固定用新浪数据源
+- 如果想让东财接口恢复可用，可在 Clash 里给 `eastmoney.com` 加 `DIRECT` 规则，或运行时关闭系统代理
 
 ## 风险提示
 
