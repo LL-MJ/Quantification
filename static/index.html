@@ -1,0 +1,669 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ETF 动量轮动 · 本地仪表盘</title>
+<script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
+<style>
+  :root {
+    --bg: #f5f6fa; --card: #fff; --border: #e4e7ef;
+    --text: #2c3e50; --muted: #8a94a6;
+    --blue: #4a7cf7; --orange: #f59e0b; --red: #e74c3c; --green: #27ae60;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: var(--bg); color: var(--text);
+         font-family: "Microsoft YaHei", "PingFang SC", sans-serif; }
+
+  .header { background: var(--card); border-bottom: 1px solid var(--border);
+            padding: 14px 24px; display: flex; align-items: center;
+            justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+  .header h1 { font-size: 19px; font-weight: 600; }
+  .header .sub { color: var(--muted); font-size: 12px; margin-top: 2px; }
+  .header .actions { display: flex; gap: 8px; align-items: center; }
+
+  .layout { display: flex; gap: 18px; max-width: 1500px; margin: 18px auto;
+            padding: 0 18px; align-items: flex-start; }
+  .sidebar { width: 330px; flex-shrink: 0; position: sticky; top: 18px; }
+  .main { flex: 1; min-width: 0; }
+
+  /* 面板 */
+  .panel { background: var(--card); border: 1px solid var(--border);
+           border-radius: 12px; padding: 16px; margin-bottom: 16px; }
+  .panel h2 { font-size: 14px; font-weight: 600; margin-bottom: 12px;
+              display: flex; align-items: center; justify-content: space-between; }
+  .panel .hint { color: var(--muted); font-size: 11px; font-weight: 400; }
+
+  /* 表单 */
+  .field { margin-bottom: 10px; }
+  .field label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+  .field input, .field select { width: 100%; padding: 7px 10px; font-size: 13px;
+    border: 1px solid var(--border); border-radius: 7px; background: #fff; color: var(--text); }
+  .field input:focus { outline: none; border-color: var(--blue); }
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+  /* ETF 复选框 */
+  .etf-group { margin-bottom: 10px; }
+  .etf-group .gtitle { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+  .etf-list { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 8px; }
+  .etf-item { display: flex; align-items: center; gap: 6px; font-size: 12px;
+              padding: 4px 6px; border-radius: 6px; cursor: pointer; }
+  .etf-item:hover { background: #f0f4ff; }
+  .etf-item input { accent-color: var(--blue); cursor: pointer; }
+  .etf-item .code { color: var(--muted); font-size: 11px; }
+
+  /* 按钮 */
+  .btn { display: inline-flex; align-items: center; justify-content: center;
+         gap: 6px; padding: 8px 14px; border: none; border-radius: 8px;
+         font-size: 13px; cursor: pointer; font-weight: 500; }
+  .btn-primary { background: var(--blue); color: #fff; width: 100%; }
+  .btn-primary:hover { background: #3a68d8; }
+  .btn-primary:disabled { background: #a9bff5; cursor: not-allowed; }
+  .btn-ghost { background: #fff; color: var(--text); border: 1px solid var(--border); }
+  .btn-ghost:hover { border-color: var(--blue); color: var(--blue); }
+  .btn-sm { padding: 5px 10px; font-size: 12px; border-radius: 6px; }
+  .btn-danger { background: #fdeeee; color: var(--red); border: 1px solid #f5c6c6; }
+  .btn-danger:hover { background: #f9dcdc; }
+
+  /* 指标卡片 */
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+           gap: 12px; margin-bottom: 16px; }
+  .card { background: var(--card); border: 1px solid var(--border);
+          border-radius: 12px; padding: 14px 16px; }
+  .card .label { color: var(--muted); font-size: 12px; margin-bottom: 6px; }
+  .card .value { font-size: 20px; font-weight: 700; }
+  .card .value.green { color: var(--green); }
+  .card .value.red { color: var(--red); }
+  .card .value.small { font-size: 14px; }
+
+  /* 图表 */
+  .chart { width: 100%; height: 340px; }
+  .chart-sm { width: 100%; height: 220px; }
+
+  /* 表格 */
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  th, td { padding: 8px 10px; text-align: left; border-bottom: 1px solid var(--border);
+           white-space: nowrap; }
+  th { color: var(--muted); font-weight: 500; background: #fafbfe; }
+  tr:hover td { background: #f7f9ff; }
+  .tag { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 11px; }
+  .tag.buy { background: #e8f8ef; color: var(--green); }
+  .tag.sell { background: #fdeeee; color: var(--red); }
+  .tag.live { background: #fff4e0; color: var(--orange); }
+  .tag.bt { background: #e9efff; color: var(--blue); }
+  .tag.gold { background: #fdf6e3; color: #b7791f; }
+  .tag.bond { background: #eef7fb; color: #2b6cb0; }
+  .tag.equity { background: #eef2ff; color: #434190; }
+
+  .empty { color: var(--muted); text-align: center; padding: 32px 0; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 900px) { .layout { flex-direction: column; }
+    .sidebar { width: 100%; position: static; } .grid2 { grid-template-columns: 1fr; } }
+  .loading { color: var(--muted); text-align: center; padding: 60px 0; font-size: 14px; }
+
+  /* 回测列表 */
+  .bt-list { max-height: 260px; overflow-y: auto; }
+  .bt-item { display: flex; align-items: center; gap: 8px; padding: 9px 10px;
+             border: 1px solid var(--border); border-radius: 8px; margin-bottom: 6px;
+             cursor: pointer; transition: all .15s; }
+  .bt-item:hover { border-color: var(--blue); }
+  .bt-item.active { border-color: var(--blue); background: #f0f4ff; }
+  .bt-item .info { flex: 1; min-width: 0; }
+  .bt-item .info .top { font-size: 13px; font-weight: 500; }
+  .bt-item .info .bottom { font-size: 11px; color: var(--muted); }
+  .bt-item .del { color: var(--muted); cursor: pointer; padding: 2px 6px; }
+  .bt-item .del:hover { color: var(--red); }
+  .bt-item .ret { font-size: 13px; font-weight: 700; }
+
+  .toast { position: fixed; top: 20px; right: 20px; background: #333; color: #fff;
+           padding: 12px 18px; border-radius: 8px; font-size: 13px; z-index: 999;
+           opacity: 0; transform: translateY(-10px); transition: all .3s; max-width: 360px; }
+  .toast.show { opacity: 1; transform: translateY(0); }
+  .toast.err { background: #c0392b; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div>
+    <h1>📈 ETF 动量轮动 · 本地仪表盘</h1>
+    <div class="sub">策略编辑 · 一键回测 · 结果与订单可视化</div>
+  </div>
+  <div class="actions">
+    <button class="btn btn-ghost btn-sm" onclick="loadRank()">🔄 刷新动量排名</button>
+    <button class="btn btn-ghost btn-sm" onclick="location.reload()">↻ 刷新页面</button>
+  </div>
+</div>
+
+<div class="layout">
+  <!-- 左侧：策略编辑面板 -->
+  <div class="sidebar">
+    <div class="panel">
+      <h2>策略编辑</h2>
+
+      <div class="field">
+        <label>ETF 池（勾选参与轮动的标的）</label>
+        <div id="etfPool"></div>
+      </div>
+
+      <div class="row2">
+        <div class="field"><label>动量窗口（交易日）</label>
+          <input type="number" id="p_window" min="2" max="120" step="1"></div>
+        <div class="field"><label>持有数量（前 N 只）</label>
+          <input type="number" id="p_topn" min="1" max="10" step="1"></div>
+      </div>
+      <div class="row2">
+        <div class="field"><label>动量下限（%）</label>
+          <input type="number" id="p_minmom" step="0.5"></div>
+        <div class="field"><label>调仓间隔（交易日）</label>
+          <input type="number" id="p_rebalance" min="1" max="120" step="1"></div>
+      </div>
+      <div class="row2">
+        <div class="field"><label>初始资金（元）</label>
+          <input type="number" id="p_capital" min="1000" step="10000"></div>
+        <div class="field"><label>基准 ETF 代码</label>
+          <input type="text" id="p_bench" maxlength="6"></div>
+      </div>
+      <div class="row2">
+        <div class="field"><label>佣金费率（%）</label>
+          <input type="number" id="p_comm" step="0.01"></div>
+        <div class="field"><label>滑点（%）</label>
+          <input type="number" id="p_slip" step="0.01"></div>
+      </div>
+
+      <button class="btn btn-primary" id="btnRun" onclick="runBacktest()">
+        ▶ 开始回测
+      </button>
+      <div style="display:flex;gap:8px;margin-top:8px;">
+        <button class="btn btn-ghost btn-sm" style="flex:1" onclick="resetParams()">重置默认</button>
+        <button class="btn btn-ghost btn-sm" style="flex:1" onclick="saveStrategy()">💾 保存为预设</button>
+      </div>
+      <div id="runStatus" style="margin-top:10px;font-size:12px;color:var(--muted);display:none;"></div>
+    </div>
+
+    <div class="panel">
+      <h2>策略预设 <span class="hint" id="strategyHint"></span></h2>
+      <div id="strategyList" class="bt-list"><div class="empty">暂无预设</div></div>
+    </div>
+
+    <div class="panel">
+      <h2>回测记录 <span class="hint" id="btHint"></span></h2>
+      <div id="backtestList" class="bt-list"><div class="empty">加载中…</div></div>
+    </div>
+  </div>
+
+  <!-- 右侧：结果展示 -->
+  <div class="main">
+    <div id="loading" class="loading">正在加载数据…</div>
+
+    <div id="content" style="display:none">
+      <!-- 指标卡片 -->
+      <div class="cards">
+        <div class="card"><div class="label">回测区间</div><div class="value small" id="cRange">-</div></div>
+        <div class="card"><div class="label">总收益率</div><div class="value" id="cTotal">-</div></div>
+        <div class="card"><div class="label">年化收益</div><div class="value" id="cAnnual">-</div></div>
+        <div class="card"><div class="label">最大回撤</div><div class="value red" id="cMaxDD">-</div></div>
+        <div class="card"><div class="label">年化波动</div><div class="value" id="cVol">-</div></div>
+        <div class="card"><div class="label">交易笔数</div><div class="value" id="cTrades">-</div></div>
+      </div>
+
+      <!-- 动量排名 -->
+      <div class="panel">
+        <h2>当前动量排名 <span class="hint" id="rankHint"></span></h2>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>排名</th><th>代码</th><th>名称</th><th>类别</th><th>动量</th><th>目标持仓</th></tr></thead>
+            <tbody id="rankBody"><tr><td colspan="6" class="empty">点击左上角"刷新动量排名"获取</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- 净值曲线 -->
+      <div class="panel">
+        <h2>净值曲线 <span class="hint">策略 vs 基准（买入持有）</span></h2>
+        <div id="navChart" class="chart"></div>
+      </div>
+
+      <!-- 回撤 + 参数 -->
+      <div class="grid2">
+        <div class="panel">
+          <h2>回撤曲线</h2>
+          <div id="ddChart" class="chart-sm"></div>
+        </div>
+        <div class="panel">
+          <h2>策略参数</h2>
+          <div id="paramsBox" class="table-wrap"><table><tbody></tbody></table></div>
+        </div>
+      </div>
+
+      <!-- 回测交易明细 -->
+      <div class="panel">
+        <h2>回测交易明细 <span class="hint" id="tradeHint"></span></h2>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>日期</th><th>操作</th><th>代码</th><th>名称</th></tr></thead>
+            <tbody id="btTradesBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- 实盘订单 + 持仓 -->
+      <div class="grid2">
+        <div class="panel">
+          <h2>实盘历史订单</h2>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>日期</th><th>操作</th><th>代码</th><th>名称</th><th>来源</th></tr></thead>
+              <tbody id="liveTradesBody"></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="panel">
+          <h2>当前持仓</h2>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>代码</th><th>名称</th><th>份额</th><th>更新时间</th></tr></thead>
+              <tbody id="positionsBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const state = { meta: null, params: null, backtests: [], current: null };
+
+function toast(msg, isErr = false) {
+  const t = $('toast');
+  t.textContent = msg;
+  t.className = 'toast show' + (isErr ? ' err' : '');
+  clearTimeout(t._h);
+  t._h = setTimeout(() => t.className = 'toast', 3500);
+}
+function fmtPct(v, d = 2) {
+  if (v === null || v === undefined || isNaN(v)) return '-';
+  return (v * 100).toFixed(d) + '%';
+}
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, c => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  }[c]));
+}
+const KIND_LABEL = { equity: '股票', bond: '债券', gold: '黄金' };
+const KIND_TAG = { equity: 'equity', bond: 'bond', gold: 'gold' };
+
+// ==================== 策略编辑 ====================
+
+function renderEtfPool() {
+  const groups = { equity: [], bond: [], gold: [] };
+  state.meta.available_etfs.forEach(e => (groups[e.kind] || (groups[e.kind] = [])).push(e));
+  const box = $('etfPool');
+  box.innerHTML = Object.keys(groups).map(kind => {
+    const items = groups[kind].map(e => `
+      <label class="etf-item">
+        <input type="checkbox" value="${e.code}" onchange="onEtfChange()">
+        <span>${esc(e.name)}</span><span class="code">${e.code}</span>
+      </label>`).join('');
+    return `<div class="etf-group">
+      <div class="gtitle">${KIND_LABEL[kind] || kind}</div>
+      <div class="etf-list">${items}</div></div>`;
+  }).join('');
+}
+
+function setEtfChecked() {
+  const codes = new Set((state.params.etf_pool || []).map(x => x[0]));
+  document.querySelectorAll('#etfPool input[type=checkbox]').forEach(cb => {
+    cb.checked = codes.has(cb.value);
+  });
+}
+function onEtfChange() {
+  const checked = [...document.querySelectorAll('#etfPool input:checked')].map(cb => cb.value);
+  const nameMap = {};
+  state.meta.available_etfs.forEach(e => nameMap[e.code] = [e.code, e.name, e.kind]);
+  state.params.etf_pool = checked.map(c => nameMap[c]);
+}
+
+function applyParamsToForm() {
+  const p = state.params;
+  $('p_window').value = p.momentum_window;
+  $('p_topn').value = p.hold_top_n;
+  $('p_minmom').value = (p.min_momentum * 100).toFixed(1);
+  $('p_rebalance').value = p.rebalance_every;
+  $('p_capital').value = p.initial_capital;
+  $('p_bench').value = p.benchmark_code;
+  $('p_comm').value = (p.commission_rate * 100).toFixed(2);
+  $('p_slip').value = (p.slippage_rate * 100).toFixed(2);
+  setEtfChecked();
+}
+
+function collectParams() {
+  const p = state.params;
+  return {
+    etf_pool: p.etf_pool,
+    momentum_window: parseInt($('p_window').value, 10),
+    hold_top_n: parseInt($('p_topn').value, 10),
+    min_momentum: parseFloat($('p_minmom').value) / 100,
+    rebalance_every: parseInt($('p_rebalance').value, 10),
+    initial_capital: parseFloat($('p_capital').value),
+    commission_rate: parseFloat($('p_comm').value) / 100,
+    min_commission: p.min_commission ?? 5.0,
+    slippage_rate: parseFloat($('p_slip').value) / 100,
+    benchmark_code: $('p_bench').value.trim(),
+  };
+}
+
+function resetParams() {
+  state.params = JSON.parse(JSON.stringify(state.meta.default_params));
+  applyParamsToForm();
+  toast('已重置为默认参数');
+}
+
+// ==================== 回测 ====================
+
+async function runBacktest() {
+  const params = collectParams();
+  if (!params.etf_pool || params.etf_pool.length < 2) {
+    toast('ETF 池至少选 2 只才能轮动', true); return;
+  }
+  const btn = $('btnRun');
+  btn.disabled = true;
+  btn.textContent = '⏳ 提交中…';
+  const status = $('runStatus');
+  status.style.display = 'block';
+  status.textContent = '正在提交回测任务…';
+
+  try {
+    const resp = await fetch('/api/backtest', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(params),
+    });
+    const data = await resp.json();
+    if (!resp.ok) throw new Error(data.error || '提交失败');
+    pollTask(data.task_id);
+  } catch (e) {
+    toast('回测提交失败: ' + e.message, true);
+    btn.disabled = false;
+    btn.textContent = '▶ 开始回测';
+    status.style.display = 'none';
+  }
+}
+
+function pollTask(taskId) {
+  const status = $('runStatus');
+  const btn = $('btnRun');
+  const timer = setInterval(async () => {
+    try {
+      const t = await fetch('/api/task/' + taskId).then(r => r.json());
+      if (t.status === 'done') {
+        clearInterval(timer);
+        status.textContent = '✅ 回测完成（#' + t.backtest_id + '）';
+        btn.disabled = false; btn.textContent = '▶ 开始回测';
+        toast('回测 #' + t.backtest_id + ' 完成');
+        await refreshBacktests(t.backtest_id);
+      } else if (t.status === 'error') {
+        clearInterval(timer);
+        status.textContent = '❌ ' + t.message;
+        btn.disabled = false; btn.textContent = '▶ 开始回测';
+        toast('回测失败: ' + t.message, true);
+      } else {
+        status.textContent = '⏳ 回测进行中…（首次需下载行情数据，可能较慢）';
+      }
+    } catch (e) {
+      clearInterval(timer);
+      status.textContent = '查询状态失败: ' + e.message;
+      btn.disabled = false; btn.textContent = '▶ 开始回测';
+    }
+  }, 1500);
+}
+
+// ==================== 回测列表与详情 ====================
+
+async function refreshBacktests(selectId = null) {
+  const backtests = await fetch('/api/backtests').then(r => r.json());
+  state.backtests = backtests;
+  renderBacktestList();
+  $('btHint').textContent = `共 ${backtests.length} 条`;
+  const target = selectId ?? (backtests.length ? backtests[0].id : null);
+  if (target) await loadBacktest(target);
+}
+
+function renderBacktestList() {
+  const box = $('backtestList');
+  if (!state.backtests.length) {
+    box.innerHTML = '<div class="empty">暂无回测，先在左侧点"开始回测"</div>';
+    return;
+  }
+  box.innerHTML = state.backtests.map(b => {
+    const ret = b.total_return;
+    const retCls = ret >= 0 ? 'green' : 'red';
+    return `<div class="bt-item ${state.current && state.current.id === b.id ? 'active' : ''}"
+            onclick="loadBacktest(${b.id})">
+      <div class="info">
+        <div class="top">#${b.id} ${b.start_date} ~ ${b.end_date}</div>
+        <div class="bottom">${b.trade_count} 笔交易 · ${b.created_at}</div>
+      </div>
+      <span class="ret ${retCls}">${fmtPct(ret)}</span>
+      <span class="del" onclick="event.stopPropagation();deleteBacktest(${b.id})" title="删除">✕</span>
+    </div>`;
+  }).join('');
+}
+
+async function loadBacktest(id) {
+  const resp = await fetch('/api/backtests/' + id);
+  const bt = await resp.json();
+  state.current = bt;
+  renderBacktestList();
+
+  // 指标卡片
+  $('cRange').textContent = `${bt.start_date} ~ ${bt.end_date}`;
+  $('cTotal').textContent = fmtPct(bt.stats.total_return);
+  $('cTotal').className = 'value ' + (bt.stats.total_return >= 0 ? 'green' : 'red');
+  $('cAnnual').textContent = fmtPct(bt.stats.annual_return);
+  $('cMaxDD').textContent = fmtPct(bt.stats.max_drawdown);
+  $('cVol').textContent = fmtPct(bt.stats.volatility);
+  $('cTrades').textContent = bt.trades.length;
+
+  drawNavChart(bt.nav);
+  drawDDChart(calcDrawdown(bt.nav));
+  fillParams(bt.params);
+  $('tradeHint').textContent = `共 ${bt.trades.length} 笔`;
+  fillTrades($('btTradesBody'), bt.trades);
+}
+
+async function deleteBacktest(id) {
+  if (!confirm('确认删除回测 #' + id + '？此操作不可恢复。')) return;
+  const resp = await fetch('/api/backtests/' + id, { method: 'DELETE' });
+  if (resp.ok) {
+    toast('已删除回测 #' + id);
+    await refreshBacktests();
+  } else {
+    toast('删除失败', true);
+  }
+}
+
+// ==================== 图表 ====================
+
+const navChart = echarts.init($('navChart'));
+const ddChart = echarts.init($('ddChart'));
+window.addEventListener('resize', () => { navChart.resize(); ddChart.resize(); });
+
+function calcDrawdown(navs) {
+  let peak = -Infinity;
+  return navs.map(n => { peak = Math.max(peak, n.nav); return { date: n.date, dd: n.nav / peak - 1 }; });
+}
+function drawNavChart(navs) {
+  navChart.setOption({
+    tooltip: { trigger: 'axis',
+      valueFormatter: v => (v == null) ? '-' : v.toFixed(3) },
+    legend: { data: ['策略', '基准'] },
+    grid: { left: 60, right: 20, top: 40, bottom: 40 },
+    xAxis: { type: 'category', data: navs.map(n => n.date), axisLabel: { color: '#8a94a6' } },
+    yAxis: { type: 'value', scale: true, axisLabel: { color: '#8a94a6' } },
+    series: [
+      { name: '策略', type: 'line', showSymbol: false, data: navs.map(n => n.nav),
+        lineStyle: { width: 2, color: '#4a7cf7' }, itemStyle: { color: '#4a7cf7' } },
+      { name: '基准', type: 'line', showSymbol: false, data: navs.map(n => n.bench),
+        lineStyle: { width: 1.5, color: '#f59e0b', type: 'dashed' },
+        itemStyle: { color: '#f59e0b' } },
+    ],
+    dataZoom: [{ type: 'inside' }, { type: 'slider', height: 18 }],
+  });
+}
+function drawDDChart(dds) {
+  const data = dds.map(d => [+new Date(d.date), +(d.dd * 100).toFixed(2)]);
+  ddChart.setOption({
+    tooltip: { trigger: 'axis',
+      valueFormatter: v => (v == null) ? '-' : v.toFixed(2) + '%' },
+    grid: { left: 55, right: 20, top: 20, bottom: 30 },
+    xAxis: { type: 'time', axisLabel: { color: '#8a94a6' } },
+    yAxis: { type: 'value', axisLabel: { color: '#8a94a6', formatter: '{value}%' } },
+    series: [{ type: 'line', showSymbol: false, data,
+      lineStyle: { width: 1.5, color: '#e74c3c' },
+      areaStyle: { color: 'rgba(231,76,60,0.12)' }, itemStyle: { color: '#e74c3c' } }],
+  });
+}
+
+// ==================== 表格渲染 ====================
+
+function fillTrades(table, rows, withSource = false) {
+  if (!rows.length) { table.innerHTML = '<tr><td colspan="5" class="empty">暂无数据</td></tr>'; return; }
+  table.innerHTML = rows.map(t => {
+    const act = t.action === '买入' ? '<span class="tag buy">买入</span>'
+      : '<span class="tag sell">卖出</span>';
+    const src = t.source === 'live' ? '<span class="tag live">实盘</span>'
+      : '<span class="tag bt">回测</span>';
+    return `<tr><td>${esc(t.date)}</td><td>${act}</td><td>${esc(t.code)}</td>
+      <td>${esc(t.name)}</td>${withSource ? `<td>${src}</td>` : ''}</tr>`;
+  }).join('');
+}
+function fillParams(params) {
+  const box = $('paramsBox').querySelector('tbody');
+  const rows = [
+    ['ETF 池', (params.etf_pool || []).map(p => p[1]).join('、')],
+    ['动量窗口', params.momentum_window + ' 个交易日'],
+    ['持有数量', '前 ' + params.hold_top_n + ' 只'],
+    ['动量下限', fmtPct(params.min_momentum)],
+    ['调仓间隔', params.rebalance_every + ' 个交易日'],
+    ['初始资金', (params.initial_capital || 0).toLocaleString() + ' 元'],
+    ['佣金费率', fmtPct(params.commission_rate)],
+    ['滑点', fmtPct(params.slippage_rate)],
+    ['基准', params.benchmark_code],
+  ];
+  box.innerHTML = rows.map(([k, v]) =>
+    `<tr><td style="color:var(--muted)">${k}</td><td>${esc(v)}</td></tr>`).join('');
+}
+
+// ==================== 动量排名 ====================
+
+async function loadRank() {
+  $('rankHint').textContent = '加载中…';
+  try {
+    const resp = await fetch('/api/rank');
+    const data = await resp.json();
+    if (!resp.ok) throw new Error(data.error || '加载失败');
+    const targets = new Set(data.targets);
+    $('rankBody').innerHTML = data.ranked.map((r, i) => `
+      <tr>
+        <td>${i + 1}</td><td>${esc(r.code)}</td><td>${esc(r.name)}</td>
+        <td><span class="tag ${KIND_TAG[r.kind] || ''}">${KIND_LABEL[r.kind] || r.kind}</span></td>
+        <td style="font-weight:600;color:${r.momentum >= 0 ? 'var(--green)' : 'var(--red)'}">
+          ${(r.momentum * 100).toFixed(2)}%</td>
+        <td>${targets.has(r.code) ? '★ 目标' : ''}</td>
+      </tr>`).join('');
+    $('rankHint').textContent = '已更新';
+  } catch (e) {
+    $('rankBody').innerHTML = `<tr><td colspan="6" class="empty">${esc(e.message)}</td></tr>`;
+    $('rankHint').textContent = '加载失败';
+  }
+}
+
+// ==================== 策略预设 ====================
+
+async function saveStrategy() {
+  const name = prompt('给这个策略起个名字（如：双ETF20日动量）：');
+  if (!name) return;
+  const params = collectParams();
+  const resp = await fetch('/api/strategies', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name, params }),
+  });
+  if (resp.ok) { toast('已保存预设: ' + name); await loadStrategies(); }
+  else toast('保存失败', true);
+}
+
+async function loadStrategies() {
+  const list = await fetch('/api/strategies').then(r => r.json());
+  const box = $('strategyList');
+  $('strategyHint').textContent = list.length ? `共 ${list.length} 个` : '';
+  if (!list.length) { box.innerHTML = '<div class="empty">暂无预设</div>'; return; }
+  box.innerHTML = list.map(s => `
+    <div class="bt-item">
+      <div class="info" onclick="applyStrategy(${s.id})" style="cursor:pointer">
+        <div class="top">${esc(s.name)}</div>
+        <div class="bottom">${s.created_at}</div>
+      </div>
+      <span class="del" onclick="deleteStrategy(${s.id})" title="删除">✕</span>
+    </div>`).join('');
+}
+
+async function applyStrategy(id) {
+  const list = await fetch('/api/strategies').then(r => r.json());
+  const s = list.find(x => x.id === id);
+  if (!s) return;
+  state.params = JSON.parse(s.params);
+  applyParamsToForm();
+  toast('已加载预设: ' + s.name);
+}
+async function deleteStrategy(id) {
+  if (!confirm('删除该预设？')) return;
+  const resp = await fetch('/api/strategies/' + id, { method: 'DELETE' });
+  if (resp.ok) { toast('已删除预设'); await loadStrategies(); }
+}
+
+// ==================== 实盘数据 ====================
+
+async function loadLiveData() {
+  const [trades, positions] = await Promise.all([
+    fetch('/api/trades?source=live').then(r => r.json()),
+    fetch('/api/positions').then(r => r.json()),
+  ]);
+  fillTrades($('liveTradesBody'), trades, true);
+  const pb = $('positionsBody');
+  if (!positions.length) {
+    pb.innerHTML = '<tr><td colspan="4" class="empty">暂无持仓，运行 python main.py --confirm 后更新</td></tr>';
+  } else {
+    pb.innerHTML = positions.map(p => `<tr>
+      <td>${esc(p.code)}</td><td>${esc(p.name)}</td>
+      <td>${p.shares ?? '-'}</td><td>${esc(p.updated_at)}</td></tr>`).join('');
+  }
+}
+
+// ==================== 初始化 ====================
+
+async function init() {
+  try {
+    const meta = await fetch('/api/meta').then(r => r.json());
+    state.meta = meta;
+    state.params = JSON.parse(JSON.stringify(meta.default_params));
+    renderEtfPool();
+    applyParamsToForm();
+    await Promise.all([refreshBacktests(), loadStrategies(), loadLiveData()]);
+    $('loading').style.display = 'none';
+    $('content').style.display = 'block';
+  } catch (e) {
+    $('loading').textContent = '加载失败：' + e.message + '。请确认已运行 python server.py。';
+  }
+}
+
+init();
+</script>
+</body>
+</html>

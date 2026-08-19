@@ -7,10 +7,10 @@
 """
 import pandas as pd
 
-from config import ETF_POOL, HOLD_TOP_N, MIN_MOMENTUM, MOMENTUM_WINDOW
+from config import default_params
 
 
-def calc_momentum(close: pd.Series, window: int = MOMENTUM_WINDOW) -> float:
+def calc_momentum(close: pd.Series, window: int) -> float:
     """计算最近 window 个交易日的收益率（动量）。
 
     数据不足 window+1 个交易日时返回 NaN（样本太少，不做判断）。
@@ -20,23 +20,30 @@ def calc_momentum(close: pd.Series, window: int = MOMENTUM_WINDOW) -> float:
     return close.iloc[-1] / close.iloc[-1 - window] - 1.0
 
 
-def select_targets(data: dict):
+def select_targets(data: dict, params: dict = None):
     """按动量从高到低对 ETF 池排序，选出目标持仓。
 
     参数:
-        data: {代码: 日线DataFrame}
+        data:   {代码: 日线DataFrame}
+        params: 策略参数 dict（见 config.default_params()），None 则用默认
     返回:
         (排名列表, 目标持仓列表)
         每个元素为 {"code", "name", "kind", "momentum"}
     """
+    params = params or default_params()
+    etf_pool = params["etf_pool"]
+    window = params["momentum_window"]
+    hold_top_n = params["hold_top_n"]
+    min_momentum = params["min_momentum"]
+
     ranked = []
-    for code, name, kind in ETF_POOL:
+    for code, name, kind in etf_pool:
         if code not in data:
             continue
         df = data[code]
-        if len(df) < MOMENTUM_WINDOW + 1:
+        if len(df) < window + 1:
             continue
-        mom = calc_momentum(df["close"])
+        mom = calc_momentum(df["close"], window)
         if pd.isna(mom):
             continue
         ranked.append({
@@ -47,5 +54,5 @@ def select_targets(data: dict):
     ranked.sort(key=lambda x: x["momentum"], reverse=True)
 
     # 过滤掉动量不达标的，再取前 N
-    eligible = [r for r in ranked if r["momentum"] >= MIN_MOMENTUM]
-    return ranked, eligible[:HOLD_TOP_N]
+    eligible = [r for r in ranked if r["momentum"] >= min_momentum]
+    return ranked, eligible[:hold_top_n]

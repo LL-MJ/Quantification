@@ -15,6 +15,7 @@ from datetime import datetime
 import pandas as pd
 
 from config import POSITION_FILE, REBALANCE_EVERY
+import db
 from data import load_all
 from notify import send_message
 from strategy import select_targets
@@ -82,11 +83,25 @@ def main() -> None:
     last_rebalance = positions.get("last_rebalance")
 
     if args.confirm:
-        # 人已经手动执行完交易，把目标持仓记为当前持仓
-        new_holdings = [{"code": t["code"], "name": t["name"]} for t in targets]
+        # 人已经手动执行完交易：先记录买卖订单，再把目标持仓记为当前持仓
+        current_codes = {h["code"] for h in holdings}
+        target_codes = {t["code"] for t in targets}
         now = datetime.now().strftime("%Y-%m-%d")
+        live_trades = []
+        for t in targets:
+            if t["code"] not in current_codes:
+                live_trades.append((now, "买入", t["code"]))
+        for h in holdings:
+            if h["code"] not in target_codes:
+                live_trades.append((now, "卖出", h["code"]))
+        if live_trades:
+            db.record_live_trades(live_trades)
+            print(f"\n[3/3] 已记录实盘订单 {len(live_trades)} 笔（写入数据库）")
+
+        new_holdings = [{"code": t["code"], "name": t["name"]} for t in targets]
         save_positions(now, new_holdings)
-        print(f"\n[3/3] 已确认：持仓 {[h['code'] for h in holdings]} → {[h['code'] for h in new_holdings]}")
+        db.sync_positions(new_holdings)
+        print(f"      持仓 {[h['code'] for h in holdings]} → {[h['code'] for h in new_holdings]}")
         print(f"      下次调仓在 {REBALANCE_EVERY} 个交易日后。")
         return
 

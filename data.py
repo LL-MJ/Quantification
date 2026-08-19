@@ -79,10 +79,15 @@ def get_daily(code: str, force: bool = False) -> pd.DataFrame:
     return df
 
 
-def load_all(force: bool = False) -> dict:
-    """加载 ETF 池中所有标的的日线数据，返回 {代码: DataFrame}。"""
+def load_all(force: bool = False, etf_pool=None) -> dict:
+    """加载 ETF 池中所有标的的日线数据，返回 {代码: DataFrame}。
+
+    etf_pool: [(代码, 名称, 类别), ...]，None 时用 config.ETF_POOL。
+    """
+    if etf_pool is None:
+        etf_pool = ETF_POOL
     result = {}
-    for code, name, _kind in ETF_POOL:
+    for code, name, _kind in etf_pool:
         try:
             df = get_daily(code, force=force)
             result[code] = df

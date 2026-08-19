@@ -12,8 +12,36 @@ START_DATE = "20190101"
 DATA_DIR = "data"
 
 # ==================== 策略 ====================
-# ETF 池：(代码, 名称, 资产类别)
+# 可选 ETF 池（前端策略编辑时的全部候选，按类别分组展示）
 #   equity=股票  bond=债券  gold=黄金
+AVAILABLE_ETFS = [
+    # 宽基股票
+    ("510300", "沪深300", "equity"),
+    ("510500", "中证500", "equity"),
+    ("512100", "中证1000", "equity"),
+    ("159915", "创业板", "equity"),
+    ("588000", "科创50", "equity"),
+    ("510050", "上证50", "equity"),
+    ("510880", "红利ETF", "equity"),
+    # 跨境股票
+    ("513100", "纳指ETF", "equity"),
+    ("513500", "标普500", "equity"),
+    ("159920", "恒生ETF", "equity"),
+    # 行业股票
+    ("512880", "证券ETF", "equity"),
+    ("512480", "半导体ETF", "equity"),
+    ("512010", "医药ETF", "equity"),
+    ("512690", "酒ETF", "equity"),
+    ("515790", "光伏ETF", "equity"),
+    # 债券（防守资产）
+    ("511010", "国债ETF", "bond"),
+    ("511260", "十年国债", "bond"),
+    ("511880", "银华日利", "bond"),
+    # 商品（防守/另类资产）
+    ("518880", "黄金ETF", "gold"),
+]
+
+# 默认选中的 ETF 池（首次打开前端时的默认勾选）
 # 动量轮动的关键：池子里要同时有"进攻"和"防守"资产，
 # 行情差的时候资金才会自动躲进债券/黄金，而不是硬扛亏损。
 ETF_POOL = [
@@ -65,3 +93,26 @@ WECHAT_WEBHOOK = ""
 # ==================== 持仓记录 ====================
 # 记录当前持仓与上次调仓日期的文件（程序自动维护）
 POSITION_FILE = "positions.json"
+
+# ==================== 本地数据库 ====================
+# 回测结果 / 历史订单 / 当前持仓 存储文件（前端仪表盘读取）
+DB_FILE = "quant.db"
+
+
+def default_params() -> dict:
+    """返回默认策略参数（前端策略编辑面板的初始值）。
+
+    前端每次回测都会传入一套完整参数，这里作为"重置为默认"的基准。
+    """
+    return {
+        "etf_pool": [list(x) for x in ETF_POOL],   # [[代码,名称,类别], ...]
+        "momentum_window": MOMENTUM_WINDOW,
+        "hold_top_n": HOLD_TOP_N,
+        "min_momentum": MIN_MOMENTUM,
+        "rebalance_every": REBALANCE_EVERY,
+        "initial_capital": INITIAL_CAPITAL,
+        "commission_rate": COMMISSION_RATE,
+        "min_commission": MIN_COMMISSION,
+        "slippage_rate": SLIPPAGE_RATE,
+        "benchmark_code": BENCHMARK_CODE,
+    }
