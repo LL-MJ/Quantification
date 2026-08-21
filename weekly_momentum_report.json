@@ -1,0 +1,28 @@
+{
+  "params": {
+    "capital": 10000,
+    "short_window": 20,
+    "long_window": 60,
+    "exit_window": 60,
+    "review_every": 5,
+    "hold_top_n": 2,
+    "switch_threshold": 0.03,
+    "min_amount": 50000000,
+    "benchmark_code": "510300",
+    "cost": {
+      "commission_rate": 0.0005,
+      "min_commission": 5.0,
+      "slippage_rate": 0.0005
+    }
+  },
+  "stats": {
+    "start": "2019-01-02",
+    "end": "2026-08-19",
+    "total_return": 0.5308506950000003,
+    "annual_return": 0.05741399296129379,
+    "max_drawdown": -0.30775682687471206,
+    "volatility": 0.19508294011496857,
+    "trades": 235,
+    "final_value": 15308.506950000003
+  }
+}

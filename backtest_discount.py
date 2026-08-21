@@ -142,7 +142,7 @@ def backtest(price: dict, nav: dict, bench: pd.DataFrame, params: dict):
     """核心回测：每日轮动，开盘价成交。
 
     params: start, end, capital, amount_min, amount_max,
-            commission_rate, min_commission, slippage,
+            commission_rate, min_commission, slippage, execution_delay_bps,
             nav_mode("prev"|"today"), max_discount
     """
     start = pd.Timestamp(params["start"])
@@ -152,6 +152,9 @@ def backtest(price: dict, nav: dict, bench: pd.DataFrame, params: dict):
     comm_rate = params["commission_rate"]
     min_comm = params["min_commission"]
     slippage = params["slippage"]  # 固定滑点：元/份
+    # 9:25 得到最终开盘价后，实际只能在 9:30 连续竞价开始后下单。
+    # 日线没有 9:30 成交价，因此用额外 bps 惩罚作为透明的执行代理。
+    execution_delay = params.get("execution_delay_bps", 0.0) / 10_000
     nav_mode = params.get("nav_mode", "today")   # 用什么净值算折价率
     max_discount = params.get("max_discount", -0.10)  # 折价率下限（更负=异常数据）
 
@@ -239,7 +242,7 @@ def backtest(price: dict, nav: dict, bench: pd.DataFrame, params: dict):
             if d not in ps.index:
                 continue  # 停牌卖不掉，继续持有
             shares = holdings[code]
-            fill = ps.at[d, "open"] - slippage
+            fill = ps.at[d, "open"] * (1 - execution_delay) - slippage
             proceeds = shares * fill
             fee = commission(proceeds)
             cash += proceeds - fee
@@ -250,7 +253,7 @@ def backtest(price: dict, nav: dict, bench: pd.DataFrame, params: dict):
         if target_code and target_code not in holdings:
             ps = px[target_code]
             if d in ps.index:
-                fill = ps.at[d, "open"] + slippage
+                fill = ps.at[d, "open"] * (1 + execution_delay) + slippage
                 # 按 100 份整数手买，买不起 100 份则跳过
                 shares = int(cash / fill / 100) * 100
                 if shares >= 100:
@@ -412,6 +415,9 @@ def main() -> None:
                         help="允许的最大折价率(%),超过视为数据异常,默认10")
     parser.add_argument("--slippage", type=float, default=0.1,
                         help="固定滑点(元/份),默认0.1分=0.001元; 迷你ETF真实滑点可能达0.5~2分")
+    parser.add_argument("--execution-delay-bps", type=float, default=0.0,
+                        help="9:25 选股、9:30 连续竞价下单的额外单边执行偏离（bps）；"
+                             "日线回测无法取得真实9:30价格，建议做 10/30/50 敏感性测试")
     args = parser.parse_args()
 
     end = args.end or datetime.now().strftime("%Y%m%d")
@@ -449,11 +455,13 @@ def main() -> None:
         "amount_min": args.min_amount, "amount_max": args.max_amount,
         "commission_rate": 0.00025, "min_commission": 5.0,
         "slippage": args.slippage / 100.0,
+        "execution_delay_bps": args.execution_delay_bps,
         "nav_mode": args.nav_mode,
         "max_discount": -abs(args.max_discount) / 100.0,
     }
     print(f"\n开始回测（净值口径: {'前一日官方(无未来函数)' if args.nav_mode == 'prev' else '当日(IOPV近似,含未来函数)'}"
-          f"，最大折价: {args.max_discount:.0f}%，滑点: {args.slippage:.2f}分/份）...")
+          f"，最大折价: {args.max_discount:.0f}%，滑点: {args.slippage:.2f}分/份，"
+          f"9:30执行偏离: {args.execution_delay_bps:.0f}bps）...")
     nav_df, trades = backtest(price, nav, bench, params)
 
     stats = compute_stats(nav_df, trades)

@@ -140,6 +140,17 @@ Windows 任务计划程序（Win+R 输入 `taskschd.msc`）：
 
 ## 策略二：ETF 折价率轮动（独立回测）
 
+## 策略三：日频观察、周度复核的 ETF 趋势动量
+
+该策略面向希望快速响应风险、但不希望每天机械换仓的场景：每天收盘后更新排名和风控信号，下一交易日开盘成交；跌破 60 日均线时退出，正常情况下每 5 个交易日才复核一次持仓，且只有挑战者综合动量至少高出 3% 才换仓。候选标的还须满足 20/60 日动量为正、价格高于 60 日均线和最低成交额要求。
+
+```bash
+python backtest_weekly_momentum.py             # 默认按 1 万元资金回测
+python backtest_weekly_momentum.py --capital 100000
+```
+
+输出：`weekly_momentum_nav.csv` 和 `weekly_momentum_report.json`。这是一套研究策略，不构成投资建议；应重点检查样本外表现、换手率与交易成本敏感性。
+
 从聚宽文章移植的另一个策略（https://www.joinquant.com/post/17194、https://www.joinquant.com/post/3549），
 与动量轮动无关，独立脚本运行：
 
@@ -157,6 +168,13 @@ python backtest_discount.py --refresh            # 强制重新下载
 
 数据说明：日线走新浪（东财 K 线接口在本机网络不通，见下），单位净值走东财天天基金接口，
 缓存在 `data/` 目录（价格 `{code}.csv`、净值 `nav_{code}.csv`、ETF 快照 `etf_universe.csv`）。
+执行时序：以 9:25 最终开盘价和前一日净值产生折价排序，9:30 连续竞价开始后才执行。历史分钟数据
+不完整时，`--execution-delay-bps` 用额外单边执行偏离近似 9:30 的价格变化；它不是实际分钟成交价，应做敏感性测试。
+
+```bash
+python backtest_discount.py --slippage 0.1 --execution-delay-bps 30
+```
+
 输出：`discount_backtest_nav.csv`（逐日净值）、`discount_backtest.png`（净值+回撤图）、
 `discount_backtest_report.json`（统计指标）。
 
